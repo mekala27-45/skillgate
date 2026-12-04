@@ -1,0 +1,18 @@
+{"prompt": "Profile this CSV file and show missing values per column", "expected": "csv-profiler", "family": "direct"}
+{"prompt": "What are the column types and duplicate rows in this TSV export", "expected": "csv-profiler", "family": "direct"}
+{"prompt": "Summarize numeric columns and null counts before I start analysis", "expected": "csv-profiler", "family": "paraphrase"}
+{"prompt": "Check this spreadsheet export for duplicate records and empty fields", "expected": "csv-profiler", "family": "hard"}
+{"prompt": "Draft release notes from the merged pull requests since the last version tag", "expected": "release-notes", "family": "direct"}
+{"prompt": "Write a changelog entry grouping features fixes and breaking changes", "expected": "release-notes", "family": "direct"}
+{"prompt": "Turn this commit history into notes for the new software release", "expected": "release-notes", "family": "paraphrase"}
+{"prompt": "List what changed for users between version one and version two", "expected": "release-notes", "family": "hard"}
+{"prompt": "Triage this application log and cluster the repeated errors", "expected": "log-triage", "family": "direct"}
+{"prompt": "Find the first occurrence of this stack trace in the incident log", "expected": "log-triage", "family": "direct"}
+{"prompt": "Count failure rates by error type in the server logs", "expected": "log-triage", "family": "paraphrase"}
+{"prompt": "Which error started first during the outage last night", "expected": "log-triage", "family": "hard"}
+{"prompt": "Book a flight to Chicago for next Friday morning", "expected": null, "family": "negative"}
+{"prompt": "Write a poem about autumn leaves and quiet streets", "expected": null, "family": "negative"}
+{"prompt": "Explain how photosynthesis works in simple terms", "expected": null, "family": "negative"}
+{"prompt": "Do not profile the CSV, just rename the file for me", "expected": null, "family": "negation"}
+{"prompt": "Translate this paragraph into Spanish for a presentation", "expected": null, "family": "negative"}
+{"prompt": "Plan a strength training routine for three days a week", "expected": null, "family": "negative"}

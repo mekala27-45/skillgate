@@ -1,0 +1,111 @@
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from . import __version__
+from .models import Severity, SkillReport
+from .parser import discover_skills, load_skill
+from .report import render_eval_text, render_json, render_scan_text, scan_payload
+from .rules import duplicate_name_findings, scan_skill
+from .scoring import permission_risk
+from .trigger import evaluate, load_prompts
+
+EXIT_PASS = 0
+EXIT_FINDINGS = 1
+EXIT_USAGE = 2
+
+
+def build_reports(target: Path) -> list[SkillReport]:
+    paths = discover_skills(target)
+    if not paths:
+        raise ValueError(f"no SKILL.md files found under {target}")
+    root = target.resolve() if target.is_dir() else target.resolve().parent.parent
+    skills = [load_skill(path, root) for path in paths]
+    duplicates = duplicate_name_findings(skills)
+    reports: list[SkillReport] = []
+    for skill in skills:
+        findings = scan_skill(skill)
+        findings.extend(duplicates.get(skill.relative_path, []))
+        findings.sort(key=lambda item: (item.path, item.line or 0, item.rule_id))
+        risk, grade, classes = permission_risk(skill.allowed_tools)
+        reports.append(SkillReport(skill, findings, risk, grade, classes))
+    return reports
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="skillgate",
+        description="Safety, permission, and routing checks for agent skill packs.",
+    )
+    parser.add_argument("--version", action="version", version=f"skillgate {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    scan = sub.add_parser("scan", help="Scan a skill folder or a pack of skills")
+    scan.add_argument("target", type=Path)
+    scan.add_argument("--format", choices=("text", "json"), default="text")
+    scan.add_argument(
+        "--fail-on",
+        default="high",
+        help="Lowest severity that fails the gate: info, low, medium, high, critical",
+    )
+    scan.add_argument(
+        "--max-risk",
+        type=int,
+        default=70,
+        help="Fail when permission risk exceeds this score from 0 to 100",
+    )
+
+    ev = sub.add_parser("eval", help="Compare keyword and TF-IDF trigger routing")
+    ev.add_argument("target", type=Path)
+    ev.add_argument("prompts", type=Path)
+    ev.add_argument("--format", choices=("text", "json"), default="text")
+    ev.add_argument("--keyword-threshold", type=float, default=0.08)
+    ev.add_argument("--tfidf-threshold", type=float, default=0.12)
+    ev.add_argument(
+        "--min-accuracy",
+        type=float,
+        default=0.0,
+        help="Fail when TF-IDF accuracy is below this value",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        if args.command == "scan":
+            if not 0 <= args.max_risk <= 100:
+                raise ValueError("--max-risk must be between 0 and 100")
+            threshold = Severity.parse(args.fail_on)
+            reports = build_reports(args.target)
+            if args.format == "json":
+                sys.stdout.write(render_json(scan_payload(reports)))
+            else:
+                sys.stdout.write(render_scan_text(reports))
+            failed = any(
+                finding.severity >= threshold for report in reports for finding in report.findings
+            ) or any(report.permission_risk > args.max_risk for report in reports)
+            return EXIT_FINDINGS if failed else EXIT_PASS
+        reports = build_reports(args.target)
+        cases = load_prompts(args.prompts)
+        payload = evaluate(
+            [report.skill for report in reports],
+            cases,
+            keyword_threshold=args.keyword_threshold,
+            tfidf_threshold=args.tfidf_threshold,
+        )
+        if args.format == "json":
+            sys.stdout.write(render_json(payload))
+        else:
+            sys.stdout.write(render_eval_text(payload))
+        accuracy = payload["methods"]["tfidf"]["accuracy"]  # type: ignore[index]
+        return EXIT_FINDINGS if accuracy < args.min_accuracy else EXIT_PASS
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        print(f"skillgate: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
