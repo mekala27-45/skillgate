@@ -56,6 +56,10 @@ class Skill:
     has_frontmatter: bool
     content_sha256: str
     parse_findings: list[Finding] = field(default_factory=list)
+    provides: list[str] = field(default_factory=list)
+    required_inputs: list[str] = field(default_factory=list)
+    required_tools: list[str] = field(default_factory=list)
+    required_permissions: list[str] = field(default_factory=list)
 
     @property
     def relative_path(self) -> str:
@@ -72,6 +76,8 @@ class SkillReport:
     permission_risk: int
     permission_grade: str
     tool_classes: dict[str, str]
+    execution_readiness: int = 100
+    unmet_prerequisites: list[dict] = field(default_factory=list)
 
     @property
     def worst_severity(self) -> Severity:
@@ -91,6 +97,14 @@ class SkillReport:
             "tool_classes": self.tool_classes,
             "permission_risk": self.permission_risk,
             "permission_grade": self.permission_grade,
+            "execution_readiness": self.execution_readiness,
+            "provides": self.skill.provides,
+            "requires": {
+                "inputs": self.skill.required_inputs,
+                "tools": self.skill.required_tools,
+                "permissions": self.skill.required_permissions,
+            },
+            "unmet_prerequisites": self.unmet_prerequisites,
             "content_sha256": self.skill.content_sha256,
             "finding_counts": counts,
             "findings": [item.to_dict() for item in self.findings],

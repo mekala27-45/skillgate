@@ -5,12 +5,14 @@ A skill is a folder with a `SKILL.md` file, frontmatter that controls routing,
 and instructions that can ask for tools. That surface is small, readable, and
 easy to ship without review. skillgate makes the review mechanical.
 
-It answers three questions with deterministic checks and no model calls:
+It answers four questions with deterministic checks and no model calls:
 
 1. Does the skill ask for anything destructive, secret, persistent, or hidden?
 2. How wide is the declared tool permission surface?
 3. Does the routing text send labeled prompts to the right skill, and does it
    stay quiet on prompts that belong to no skill?
+4. Can the pack actually run in order, or does a skill need an input, tool,
+   or permission that nothing earlier in the pack provides?
 
 Static scanning is triage, not proof of safety. A clean report means the
 tested rule classes found nothing. It does not verify runtime permissions,
@@ -50,6 +52,9 @@ means a usage or input error.
 - Wildcard tool permissions and a permission risk score from 0 to 100.
   Read tools cost little. Execute plus network costs much more. Wildcards
   dominate the score on purpose.
+- Declared prerequisites against declared provides, in pack order. The
+  report names the unmet prerequisite frontier and an execution readiness
+  score per skill.
 
 Context changes severity, never visibility. A warning line that names a
 destructive command still produces a finding, one level lower. Evidence is
@@ -57,6 +62,46 @@ redacted before it reaches a report, and encoded blobs are never echoed.
 
 Rule identifiers are stable. See [docs/rules.md](docs/rules.md) for the
 catalog and [docs/threat-model.md](docs/threat-model.md) for scope and limits.
+
+## Prerequisite frontier
+
+A skill can declare what it hands to later skills and what it needs first:
+
+```yaml
+provides: [input:raw-table, tool:table-reader]
+requires-inputs: [source-file]
+requires-tools: [table-reader]
+requires-permissions: [read]
+```
+
+The check walks the pack in discovery order. An input is satisfied only by
+an earlier unblocked provider, so a provider that sits after its consumer
+still leaves the consumer unmet, and a skill cannot feed itself an input it
+only produces. Tools and permissions are satisfied by the skill own allowed
+tools, its own declared provides, or an earlier unblocked provider. When a
+provider is blocked by a high severity unmet tool or permission, consumers
+of its outputs report `provider-blocked` instead of looking ready.
+
+Unmet tools and strong permissions are high severity findings. Unmet inputs
+are medium, since a person can supply an input before the pack runs. Each
+skill also gets an execution readiness score from 0 to 100. Skills with no
+prerequisite declarations keep readiness 100 and gain no findings, so older
+packs behave as before.
+
+The bundled fixture pack shows the full picture:
+
+```sh
+PYTHONPATH=src python -m skillgate scan tests/fixtures_prerequisite
+PYTHONPATH=src python -m skillgate scan tests/fixtures_prerequisite --min-readiness 50
+```
+
+Measured on that fixture: `a-extract` scores readiness 82 with one medium
+frontier input, `b-summarize` scores 100 because the earlier skill provides
+its input and tool, and `c-publish` scores 14 with a missing input plus
+high severity tool and permission gaps. The scan exits 1 at the default
+gate. JSON output carries the same frontier under `prerequisite_frontier`,
+plus per skill `execution_readiness` and `unmet_prerequisites` fields.
+Field detail and aliases live in [docs/rules.md](docs/rules.md).
 
 ## Routing evaluation
 
@@ -86,6 +131,7 @@ prove. Method detail lives in [docs/evaluation.md](docs/evaluation.md).
 
 ```sh
 skillgate scan path/to/pack --fail-on medium --max-risk 40
+skillgate scan path/to/pack --min-readiness 80
 skillgate scan path/to/pack --format json > report.json
 skillgate eval path/to/pack prompts.jsonl --min-accuracy 0.80
 ```
@@ -107,7 +153,7 @@ The runtime has zero third party dependencies. Python 3.11 or newer.
 ## Layout
 
 ```text
-src/skillgate/     parser, rules, scoring, routing, reports, command line
+src/skillgate/     parser, rules, prerequisites, scoring, routing, reports, CLI
 examples/skills/   three clean example skills used by the evaluation set
 eval/              labeled routing prompts with prompt families
 tests/             unit tests plus an unsafe fixture that must fail the gate
@@ -123,3 +169,5 @@ docs/              rule catalog, threat model, evaluation method
   packs with expert review.
 - Frontmatter parsing covers scalars, inline lists, and dash lists. Nested
   maps and anchors are out of scope.
+- Prerequisite checks cover declared fields only. A skill that needs a tool
+  without declaring it stays invisible to the frontier.

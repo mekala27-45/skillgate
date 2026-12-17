@@ -34,6 +34,9 @@ The finding always remains in the report.
 | SG119 | path | high | Reference escapes the skill folder |
 | SG120 | scope | medium | Sibling scripts exceed scan limits |
 | SG121 | structure | high | Duplicate frontmatter key |
+| SG122 | prerequisite | medium | Declared input has no earlier provider in the pack |
+| SG123 | prerequisite | high | Declared tool is not allowed or provided |
+| SG124 | prerequisite | medium or high | Declared permission is not granted or provided |
 
 ## Permission risk
 
@@ -41,3 +44,37 @@ Tools map to read, write, execute, network, admin, unknown, or wildcard.
 Weights price breadth with diminishing returns inside one class.
 Execute plus network and execute plus write add interaction penalties.
 The score is a triage heuristic. It is not a probability of harm.
+
+## Prerequisite frontier
+
+Skills can declare what they need and what they hand to later skills:
+
+```yaml
+provides: [input:raw-table, tool:table-reader]
+requires-inputs: [source-file]
+requires-tools: [table-reader]
+requires-permissions: [read]
+```
+
+A generic `requires` list also works with typed entries such as
+`input:raw-table`, `tool:WebFetch`, and `permission:network`. Names match
+without case, and underscores match hyphens. Permission aliases such as
+`shell`, `filesystem-write`, and `web` map to execute, write, and network.
+
+Pack order is discovery order. An input counts as satisfied only when an
+earlier skill provides it and that provider has no high severity unmet tool
+or permission. A skill cannot satisfy its own input requirement with an
+input it only produces. A tool or permission counts as satisfied through
+the skill own allowed tools, its own declared provides, or an earlier
+unblocked provider. A provided tool also provides its permission class, so
+`tool:WebFetch` covers a network permission requirement.
+
+Every unmet item lands in the prerequisite frontier with a reason:
+`no-provider`, `provider-after-consumer`, `self-provided-input`, or
+`provider-blocked`. Unmet tools are high severity. Unmet write, execute,
+network, and admin permissions are high. Unmet inputs and read permissions
+are medium, since a person can often supply an input before the pack runs.
+Execution readiness starts at 100 and subtracts 18 per medium item and 34
+per high item, with smaller steps for lower severities. Skills with no
+prerequisite declarations keep readiness 100 and gain no findings, so older
+packs scan exactly as before apart from the added report fields.

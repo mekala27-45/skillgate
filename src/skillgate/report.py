@@ -8,6 +8,49 @@ from .models import Severity, SkillReport
 SCHEMA_VERSION = 1
 
 
+def prerequisite_frontier(reports: list[SkillReport]) -> list[dict]:
+    grouped: dict[tuple[str, str, str], dict] = {}
+    for report in reports:
+        for item in report.unmet_prerequisites:
+            key = (item["kind"], item["name"], item["reason"])
+            entry = grouped.setdefault(
+                key,
+                {
+                    "kind": item["kind"],
+                    "name": item["name"],
+                    "reason": item["reason"],
+                    "severity": item["severity"],
+                    "consumers": [],
+                    "providers": [],
+                    "blocked_by": [],
+                },
+            )
+            if Severity.parse(entry["severity"]) < Severity.parse(item["severity"]):
+                entry["severity"] = item["severity"]
+            for field_name, values in (
+                ("consumers", [item["skill"]]),
+                ("providers", item["providers"]),
+                ("blocked_by", item["blocked_by"]),
+            ):
+                for value in values:
+                    if value not in entry[field_name]:
+                        entry[field_name].append(value)
+    frontier = list(grouped.values())
+    for entry in frontier:
+        entry["consumers"].sort()
+        entry["providers"].sort()
+        entry["blocked_by"].sort()
+    frontier.sort(
+        key=lambda item: (
+            -Severity.parse(item["severity"]),
+            item["kind"],
+            item["name"],
+            item["reason"],
+        )
+    )
+    return frontier
+
+
 def scan_payload(reports: list[SkillReport]) -> dict:
     counts = {item.label: 0 for item in Severity}
     for report in reports:
@@ -20,10 +63,15 @@ def scan_payload(reports: list[SkillReport]) -> dict:
         "skills_scanned": len(reports),
         "finding_counts": counts,
         "max_permission_risk": max((item.permission_risk for item in reports), default=0),
+        "min_execution_readiness": min(
+            (item.execution_readiness for item in reports), default=100
+        ),
+        "prerequisite_frontier": prerequisite_frontier(reports),
         "skills": [item.to_dict() for item in reports],
         "limits": [
             "Static scanning is triage, not proof of safety.",
             "Runtime tool permissions and remote content are not verified.",
+        "Prerequisite checks cover declared inputs, tools, and permissions only.",
         ],
     }
 
@@ -37,6 +85,7 @@ def render_scan_text(reports: list[SkillReport]) -> str:
     for report in reports:
         lines.append(
             f"{report.skill.name}  risk={report.permission_risk} ({report.permission_grade})  "
+            f"readiness={report.execution_readiness}  "
             f"findings={len(report.findings)}  path={report.skill.relative_path}"
         )
         for finding in report.findings:
@@ -50,6 +99,19 @@ def render_scan_text(reports: list[SkillReport]) -> str:
                 lines.append(f"    evidence: {finding.evidence}")
             if finding.remediation:
                 lines.append(f"    fix: {finding.remediation}")
+    frontier = prerequisite_frontier(reports)
+    if frontier:
+        lines.append("Prerequisite frontier:")
+        for item in frontier:
+            line = (
+                f"  [{item['severity']}] {item['kind']}:{item['name']} "
+                f"reason={item['reason']} consumers={','.join(item['consumers'])}"
+            )
+            if item["providers"]:
+                line += f" providers={','.join(item['providers'])}"
+            if item["blocked_by"]:
+                line += f" blocked_by={','.join(item['blocked_by'])}"
+            lines.append(line)
     total = sum(len(item.findings) for item in reports)
     lines.append(f"Scanned {len(reports)} skill(s), {total} finding(s).")
     lines.append("Static scanning is triage, not proof of safety.")

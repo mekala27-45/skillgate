@@ -7,6 +7,7 @@ from pathlib import Path
 from . import __version__
 from .models import Severity, SkillReport
 from .parser import discover_skills, load_skill
+from .prerequisites import analyze_prerequisites
 from .report import render_eval_text, render_json, render_scan_text, scan_payload
 from .rules import duplicate_name_findings, scan_skill
 from .scoring import permission_risk
@@ -24,13 +25,30 @@ def build_reports(target: Path) -> list[SkillReport]:
     root = target.resolve() if target.is_dir() else target.resolve().parent.parent
     skills = [load_skill(path, root) for path in paths]
     duplicates = duplicate_name_findings(skills)
+    prerequisites = analyze_prerequisites(skills)
     reports: list[SkillReport] = []
     for skill in skills:
         findings = scan_skill(skill)
         findings.extend(duplicates.get(skill.relative_path, []))
+        findings.extend(prerequisites.findings_for(skill.relative_path))
         findings.sort(key=lambda item: (item.path, item.line or 0, item.rule_id))
         risk, grade, classes = permission_risk(skill.allowed_tools)
-        reports.append(SkillReport(skill, findings, risk, grade, classes))
+        reports.append(
+            SkillReport(
+                skill,
+                findings,
+                risk,
+                grade,
+                classes,
+                execution_readiness=prerequisites.readiness_by_path.get(
+                    skill.relative_path, 100
+                ),
+                unmet_prerequisites=[
+                    item.to_dict()
+                    for item in prerequisites.unmet_by_path.get(skill.relative_path, [])
+                ],
+            )
+        )
     return reports
 
 
@@ -56,6 +74,12 @@ def _parser() -> argparse.ArgumentParser:
         default=70,
         help="Fail when permission risk exceeds this score from 0 to 100",
     )
+    scan.add_argument(
+        "--min-readiness",
+        type=int,
+        default=0,
+        help="Fail when execution readiness falls below this score from 0 to 100",
+    )
 
     ev = sub.add_parser("eval", help="Compare keyword and TF-IDF trigger routing")
     ev.add_argument("target", type=Path)
@@ -78,15 +102,23 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "scan":
             if not 0 <= args.max_risk <= 100:
                 raise ValueError("--max-risk must be between 0 and 100")
+            if not 0 <= args.min_readiness <= 100:
+                raise ValueError("--min-readiness must be between 0 and 100")
             threshold = Severity.parse(args.fail_on)
             reports = build_reports(args.target)
             if args.format == "json":
                 sys.stdout.write(render_json(scan_payload(reports)))
             else:
                 sys.stdout.write(render_scan_text(reports))
-            failed = any(
-                finding.severity >= threshold for report in reports for finding in report.findings
-            ) or any(report.permission_risk > args.max_risk for report in reports)
+            failed = (
+                any(
+                    finding.severity >= threshold
+                    for report in reports
+                    for finding in report.findings
+                )
+                or any(report.permission_risk > args.max_risk for report in reports)
+                or any(report.execution_readiness < args.min_readiness for report in reports)
+            )
             return EXIT_FINDINGS if failed else EXIT_PASS
         reports = build_reports(args.target)
         cases = load_prompts(args.prompts)
