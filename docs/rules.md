@@ -78,3 +78,36 @@ Execution readiness starts at 100 and subtracts 18 per medium item and 34
 per high item, with smaller steps for lower severities. Skills with no
 prerequisite declarations keep readiness 100 and gain no findings, so older
 packs scan exactly as before apart from the added report fields.
+
+## Repair plan
+
+The scan report turns the frontier into an ordered repair plan under
+`repair_plan` in JSON, and as a text section whenever the frontier is
+non-empty. The `--repair-plan` flag shows the section on clean packs too.
+Each unmet item maps to exactly one step, chosen as the cheapest safe
+repair for its reason and kind:
+
+| Frontier state | Action | Effort |
+| --- | --- | --- |
+| Provider after consumer | `reorder-pack` | low |
+| Input with no provider | `supply-input` | low |
+| Tool with no provider | `declare-tool` | low |
+| Permission with no provider | `grant-permission` | low for read, medium otherwise |
+| Self provided input | `add-provider-skill` | high |
+| Provider blocked | `unblock-provider` | low, after the root fixes |
+
+Effort points are low 1, medium 2, and high 3. They are a relative
+planning unit, not a time estimate. Steps that repair several consumers
+at once merge, with every consumer listed in pack order. Tool and
+permission steps stay per consumer because allowed tools are per skill.
+An `unblock-provider` step lists the root fix steps for its provider in
+`depends_on` and merges every consumer waiting on that provider.
+
+Ordering is a topological sort. A step becomes ready when its
+dependencies are placed. Among ready steps, higher severity goes first,
+then lower effort, then action rank (reorder, supply, declare, grant, add
+provider, unblock), kind, name, and target skill. The plan carries
+`step_count`, `total_effort_points`, `blocked_skills`, and
+`unmet_prerequisites`, and each step lists the unmet items it resolves,
+so a reader can check that every frontier item is covered exactly once.
+A clean pack produces an empty plan with zero totals.

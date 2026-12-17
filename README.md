@@ -103,6 +103,38 @@ gate. JSON output carries the same frontier under `prerequisite_frontier`,
 plus per skill `execution_readiness` and `unmet_prerequisites` fields.
 Field detail and aliases live in [docs/rules.md](docs/rules.md).
 
+## Repair plan
+
+The frontier says what is blocked. The repair plan says what to do about
+it, in order. Each unmet item maps to one deterministic repair, the
+cheapest safe option that resolves it: `reorder-pack` when a provider sits
+after its consumer, `supply-input` for an input nobody provides,
+`declare-tool` for a missing tool, `grant-permission` for a missing
+permission, `add-provider-skill` when a skill consumes an input it only
+produces, and `unblock-provider` when the provider itself is blocked.
+
+Items that share one repair merge into a single step, so supplying one
+input for three consumers is one step. Declaring a tool and granting a
+permission stay one step per consumer, because allowed tools are per
+skill. An unblock step depends on the root fixes for its provider instead
+of duplicating them, so the plan never asks for a recheck before its
+cause. Ready steps order by severity, then effort, then action, kind,
+name, and target, so the same pack always produces the same plan.
+
+Effort is a relative planning unit, not a time estimate. Reordering,
+supplying an input, and declaring a tool are low. Granting a strong
+permission is medium because it needs a review of the wider surface.
+Adding a provider skill is high. A read permission grant is low.
+
+On the fixture pack the plan is four steps and five effort points:
+declare the deploy tool for `c-publish`, grant its network permission,
+then supply the approved summary and the source file. Text output shows
+the plan whenever the frontier is non-empty. The `--repair-plan` flag
+also shows it on a clean pack, where it reports that no repairs are
+needed. JSON output always carries the plan under `repair_plan`, with
+step order, action, severity, effort, consumers, providers, dependencies,
+and the unmet items each step resolves.
+
 ## Routing evaluation
 
 `skillgate eval` compares two routers over skill name plus description text
@@ -132,6 +164,7 @@ prove. Method detail lives in [docs/evaluation.md](docs/evaluation.md).
 ```sh
 skillgate scan path/to/pack --fail-on medium --max-risk 40
 skillgate scan path/to/pack --min-readiness 80
+skillgate scan path/to/pack --repair-plan
 skillgate scan path/to/pack --format json > report.json
 skillgate eval path/to/pack prompts.jsonl --min-accuracy 0.80
 ```
@@ -153,7 +186,7 @@ The runtime has zero third party dependencies. Python 3.11 or newer.
 ## Layout
 
 ```text
-src/skillgate/     parser, rules, prerequisites, scoring, routing, reports, CLI
+src/skillgate/     parser, rules, prerequisites, repair plan, scoring, routing, reports, CLI
 examples/skills/   three clean example skills used by the evaluation set
 eval/              labeled routing prompts with prompt families
 tests/             unit tests plus an unsafe fixture that must fail the gate

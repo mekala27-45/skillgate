@@ -4,6 +4,7 @@ import json
 
 from . import __version__
 from .models import Severity, SkillReport
+from .repair import build_repair_plan
 
 SCHEMA_VERSION = 1
 
@@ -67,6 +68,7 @@ def scan_payload(reports: list[SkillReport]) -> dict:
             (item.execution_readiness for item in reports), default=100
         ),
         "prerequisite_frontier": prerequisite_frontier(reports),
+        "repair_plan": build_repair_plan(reports),
         "skills": [item.to_dict() for item in reports],
         "limits": [
             "Static scanning is triage, not proof of safety.",
@@ -80,7 +82,31 @@ def render_json(payload: dict) -> str:
     return json.dumps(payload, indent=2, sort_keys=True) + "\n"
 
 
-def render_scan_text(reports: list[SkillReport]) -> str:
+def render_repair_plan_text(reports: list[SkillReport]) -> list[str]:
+    plan = build_repair_plan(reports)
+    if not plan["steps"]:
+        return ["Repair plan: no repairs needed."]
+    lines = [
+        f"Repair plan: {plan['step_count']} step(s), "
+        f"{plan['total_effort_points']} effort point(s), "
+        f"resolves {plan['unmet_prerequisites']} unmet prerequisite(s)."
+    ]
+    for step in plan["steps"]:
+        line = (
+            f"  {step['step']}. [{step['severity']}] {step['action']} "
+            f"{step['kind']}:{step['name']} effort={step['effort']} "
+            f"consumers={','.join(step['consumers'])}"
+        )
+        if step["target_skill"]:
+            line += f" target={step['target_skill']}"
+        if step["depends_on"]:
+            line += f" depends_on={','.join(str(dep) for dep in step['depends_on'])}"
+        lines.append(line)
+        lines.append(f"     {step['summary']}")
+    return lines
+
+
+def render_scan_text(reports: list[SkillReport], repair_plan: bool = False) -> str:
     lines: list[str] = []
     for report in reports:
         lines.append(
@@ -112,6 +138,8 @@ def render_scan_text(reports: list[SkillReport]) -> str:
             if item["blocked_by"]:
                 line += f" blocked_by={','.join(item['blocked_by'])}"
             lines.append(line)
+    if frontier or repair_plan:
+        lines.extend(render_repair_plan_text(reports))
     total = sum(len(item.findings) for item in reports)
     lines.append(f"Scanned {len(reports)} skill(s), {total} finding(s).")
     lines.append("Static scanning is triage, not proof of safety.")

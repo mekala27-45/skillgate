@@ -80,6 +80,11 @@ def _parser() -> argparse.ArgumentParser:
         default=0,
         help="Fail when execution readiness falls below this score from 0 to 100",
     )
+    scan.add_argument(
+        "--repair-plan",
+        action="store_true",
+        help="Show the ordered repair plan even when no repair is needed",
+    )
 
     ev = sub.add_parser("eval", help="Compare keyword and TF-IDF trigger routing")
     ev.add_argument("target", type=Path)
@@ -109,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.format == "json":
                 sys.stdout.write(render_json(scan_payload(reports)))
             else:
-                sys.stdout.write(render_scan_text(reports))
+                sys.stdout.write(render_scan_text(reports, repair_plan=args.repair_plan))
             failed = (
                 any(
                     finding.severity >= threshold
