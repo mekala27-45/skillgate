@@ -65,3 +65,18 @@ def permission_risk(tools: list[str]) -> tuple[int, str, dict[str, str]]:
     else:
         grade = "severe"
     return risk, grade, classes
+
+
+READINESS_PENALTIES = {"info": 3, "low": 8, "medium": 18, "high": 34, "critical": 50}
+
+
+def execution_readiness(severities: list) -> int:
+    """Score declared prerequisite readiness from 0 to 100.
+
+    No unmet prerequisites scores 100. Each unmet item subtracts a fixed
+    penalty by severity. The score prices how much of the declared
+    execution surface the pack cannot satisfy on its own. It is separate
+    from permission risk, which prices how wide the granted surface is.
+    """
+    penalty = sum(READINESS_PENALTIES[item.label] for item in severities)
+    return max(0, 100 - penalty)

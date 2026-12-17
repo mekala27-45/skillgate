@@ -6,9 +6,11 @@ from pathlib import Path
 import pytest
 
 from skillgate.cli import build_reports, main
+from skillgate.models import Severity
 from skillgate.parser import load_skill, parse_frontmatter
+from skillgate.report import scan_payload
 from skillgate.rules import redact, scan_skill
-from skillgate.scoring import classify_tool, permission_risk
+from skillgate.scoring import classify_tool, execution_readiness, permission_risk
 from skillgate.trigger import PromptCase, Router, evaluate, load_prompts
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -173,3 +175,149 @@ def test_eval_rejects_unknown_expected_skill() -> None:
     reports = build_reports(EXAMPLES)
     with pytest.raises(ValueError, match="unknown skills"):
         evaluate([r.skill for r in reports], [PromptCase("hello there", "nope")])
+
+
+def skill_text(name: str, extra: str = "", tools: str = "[Read]") -> str:
+    return (
+        f"---\nname: {name}\n"
+        f"description: Use when testing prerequisite checks for the {name} skill in a pack.\n"
+        f"allowed-tools: {tools}\n{extra}---\nBody text for {name}.\n"
+    )
+
+
+def test_prerequisite_fixture_frontier_and_readiness() -> None:
+    reports = build_reports(ROOT / "tests" / "fixtures_prerequisite")
+    by_name = {report.skill.name: report for report in reports}
+    assert by_name["a-extract"].execution_readiness == 82
+    assert by_name["b-summarize"].execution_readiness == 100
+    assert by_name["b-summarize"].unmet_prerequisites == []
+    assert by_name["c-publish"].execution_readiness == 14
+    payload = scan_payload(reports)
+    assert payload["min_execution_readiness"] == 14
+    frontier = {(item["kind"], item["name"]): item for item in payload["prerequisite_frontier"]}
+    assert frontier[("tool", "deploy")]["severity"] == "high"
+    assert frontier[("permission", "network")]["consumers"] == ["c-publish"]
+    assert frontier[("input", "source-file")]["severity"] == "medium"
+    rule_ids = {item.rule_id for report in reports for item in report.findings}
+    assert {"SG122", "SG123", "SG124"} <= rule_ids
+
+
+def test_prerequisite_cli_gate_and_text(capsys: pytest.CaptureFixture[str]) -> None:
+    target = str(ROOT / "tests" / "fixtures_prerequisite")
+    assert main(["scan", target, "--fail-on", "critical", "--min-readiness", "50"]) == 1
+    output = capsys.readouterr().out
+    assert "Prerequisite frontier:" in output
+    assert "readiness=14" in output
+    assert main(["scan", target, "--min-readiness", "101"]) == 2
+    capsys.readouterr()
+
+
+def test_no_prerequisite_declarations_stays_clean() -> None:
+    reports = build_reports(EXAMPLES)
+    assert all(report.execution_readiness == 100 for report in reports)
+    assert all(report.unmet_prerequisites == [] for report in reports)
+    assert scan_payload(reports)["prerequisite_frontier"] == []
+
+
+def test_later_and_self_providers_do_not_satisfy_inputs(tmp_path: Path) -> None:
+    write_skill(
+        tmp_path,
+        "a-consumer",
+        skill_text(
+            "a-consumer",
+            "provides: [input:own-output]\nrequires-inputs: [own-output, later-data]\n",
+        ),
+    )
+    write_skill(
+        tmp_path, "b-provider", skill_text("b-provider", "provides: [input:later-data]\n")
+    )
+    reports = build_reports(tmp_path)
+    unmet = {item["name"]: item for item in reports[0].unmet_prerequisites}
+    assert unmet["own-output"]["reason"] == "self-provided-input"
+    assert unmet["later-data"]["reason"] == "provider-after-consumer"
+    assert unmet["later-data"]["providers"] == ["b-provider"]
+    assert reports[1].unmet_prerequisites == []
+
+
+def test_blocked_provider_propagates_to_consumer(tmp_path: Path) -> None:
+    write_skill(
+        tmp_path,
+        "a-provider",
+        skill_text("a-provider", "provides: [input:clean-table]\nrequires-tools: [Deploy]\n"),
+    )
+    write_skill(
+        tmp_path,
+        "b-consumer",
+        skill_text("b-consumer", "requires-inputs: [clean-table]\n"),
+    )
+    reports = build_reports(tmp_path)
+    assert reports[0].unmet_prerequisites[0]["severity"] == "high"
+    blocked = reports[1].unmet_prerequisites
+    assert len(blocked) == 1
+    assert blocked[0]["reason"] == "provider-blocked"
+    assert blocked[0]["blocked_by"] == ["a-provider"]
+    assert blocked[0]["severity"] == "medium"
+
+
+def test_own_tools_wildcard_and_permission_classes_satisfy(tmp_path: Path) -> None:
+    write_skill(
+        tmp_path,
+        "a-tools",
+        skill_text(
+            "a-tools",
+            "requires-tools: [WebFetch]\nrequires-permissions: [network, filesystem-read]\n",
+            tools="[WebFetch, Read]",
+        ),
+    )
+    write_skill(
+        tmp_path,
+        "b-wide",
+        skill_text(
+            "b-wide",
+            "requires-tools: [Deploy]\nrequires-permissions: [admin]\n",
+            tools="[*]",
+        ),
+    )
+    reports = build_reports(tmp_path)
+    assert reports[0].unmet_prerequisites == []
+    assert reports[1].unmet_prerequisites == []
+
+
+def test_generic_requires_normalization_and_dedup(tmp_path: Path) -> None:
+    path = write_skill(
+        tmp_path,
+        "a-generic",
+        skill_text(
+            "a-generic",
+            "requires: [input:Raw_Table, input:raw-table, tool:Missing_Tool, permission:Shell]\n",
+        ),
+    )
+    skill = load_skill(path, tmp_path)
+    assert skill.required_inputs == ["Raw_Table", "raw-table"]
+    reports = build_reports(tmp_path)
+    unmet = {(item["kind"], item["name"]) for item in reports[0].unmet_prerequisites}
+    assert unmet == {
+        ("input", "raw-table"),
+        ("tool", "missing-tool"),
+        ("permission", "execute"),
+    }
+
+
+def test_provided_tool_implies_permission_for_later_skill(tmp_path: Path) -> None:
+    write_skill(
+        tmp_path, "a-fetch", skill_text("a-fetch", "provides: [tool:WebFetch]\n")
+    )
+    write_skill(
+        tmp_path,
+        "b-needs",
+        skill_text("b-needs", "requires-tools: [webfetch]\nrequires-permissions: [network]\n"),
+    )
+    reports = build_reports(tmp_path)
+    assert reports[1].unmet_prerequisites == []
+
+
+def test_execution_readiness_penalties() -> None:
+    assert execution_readiness([]) == 100
+    assert execution_readiness([Severity.MEDIUM]) == 82
+    assert execution_readiness([Severity.HIGH, Severity.HIGH, Severity.MEDIUM]) == 14
+    assert execution_readiness([Severity.CRITICAL] * 3) == 0

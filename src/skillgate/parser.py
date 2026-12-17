@@ -19,6 +19,21 @@ KNOWN_KEYS = {
     "metadata",
     "compatibility",
     "model",
+    "provides",
+    "outputs",
+    "requires",
+    "requires-inputs",
+    "requires_inputs",
+    "required-inputs",
+    "required_inputs",
+    "requires-tools",
+    "requires_tools",
+    "required-tools",
+    "required_tools",
+    "requires-permissions",
+    "requires_permissions",
+    "required-permissions",
+    "required_permissions",
 }
 NAME_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
@@ -101,6 +116,61 @@ def _as_tools(metadata: dict[str, object]) -> list[str]:
     return []
 
 
+def _as_list(metadata: dict[str, object], keys: tuple[str, ...]) -> list[str]:
+    values: list[str] = []
+    for key in keys:
+        value = metadata.get(key)
+        if isinstance(value, list):
+            values.extend(str(item).strip() for item in value if str(item).strip())
+        elif isinstance(value, str) and value.strip():
+            values.extend(part.strip() for part in value.split(",") if part.strip())
+    return values
+
+
+def _prerequisite_fields(
+    metadata: dict[str, object],
+) -> tuple[list[str], list[str], list[str], list[str]]:
+    provides = _as_list(metadata, ("provides", "outputs"))
+    inputs = _as_list(
+        metadata,
+        ("requires-inputs", "requires_inputs", "required-inputs", "required_inputs"),
+    )
+    tools = _as_list(
+        metadata, ("requires-tools", "requires_tools", "required-tools", "required_tools")
+    )
+    permissions = _as_list(
+        metadata,
+        (
+            "requires-permissions",
+            "requires_permissions",
+            "required-permissions",
+            "required_permissions",
+        ),
+    )
+    buckets = {"input": inputs, "tool": tools, "permission": permissions}
+    aliases = {
+        "input": "input",
+        "inputs": "input",
+        "data": "input",
+        "file": "input",
+        "tool": "tool",
+        "tools": "tool",
+        "permission": "permission",
+        "permissions": "permission",
+        "scope": "permission",
+    }
+    for raw in _as_list(metadata, ("requires",)):
+        kind = "input"
+        name = raw
+        if ":" in raw:
+            prefix, rest = raw.split(":", 1)
+            mapped = aliases.get(prefix.strip().lower().replace("_", "-"))
+            if mapped is not None and rest.strip():
+                kind, name = mapped, rest.strip()
+        buckets[kind].append(name)
+    return provides, inputs, tools, permissions
+
+
 def load_skill(path: Path, root: Path) -> Skill:
     findings: list[Finding] = []
     relative = str(path.relative_to(root)) if path.is_relative_to(root) else str(path)
@@ -113,6 +183,9 @@ def load_skill(path: Path, root: Path) -> Skill:
         raise ValueError(f"skill file looks binary: {relative}")
     text = raw_bytes.decode("utf-8-sig", errors="strict").replace("\r\n", "\n")
     metadata, body, body_start, has_frontmatter = parse_frontmatter(text)
+    provides, required_inputs, required_tools, required_permissions = _prerequisite_fields(
+        metadata
+    )
     name = _as_text(metadata.get("name"))
     description = _as_text(metadata.get("description"))
 
@@ -245,6 +318,10 @@ def load_skill(path: Path, root: Path) -> Skill:
         has_frontmatter=has_frontmatter,
         content_sha256=hashlib.sha256(raw_bytes).hexdigest(),
         parse_findings=findings,
+        provides=provides,
+        required_inputs=required_inputs,
+        required_tools=required_tools,
+        required_permissions=required_permissions,
     )
 
 
