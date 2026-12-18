@@ -148,7 +148,7 @@ def _hash_directory(root: Path) -> tuple[FileHash, ...]:
 
 
 def _source_hashes(source: PackageSource) -> tuple[FileHash, ...]:
-    if isinstance(source, (Path, str)):
+    if isinstance(source, Path | str):
         return _hash_directory(Path(source))
     return hash_file_set(source)
 
@@ -163,7 +163,7 @@ def canonical_content_hash(
     changing one byte, or adding a file all change the digest. File
     creation order and mapping order never do.
     """
-    if isinstance(source, (Path, str)) or isinstance(source, Mapping):
+    if isinstance(source, Path | str) or isinstance(source, Mapping):
         hashes = _source_hashes(source)  # type: ignore[arg-type]
     else:
         items = list(source)  # type: ignore[arg-type]
@@ -197,7 +197,7 @@ def _declared_identity(source: PackageSource) -> tuple[str | None, str | None]:
     guess at, so the caller must name it.
     """
     text: str | None = None
-    if isinstance(source, (Path, str)):
+    if isinstance(source, Path | str):
         candidate = Path(source).expanduser() / "SKILL.md"
         if candidate.is_file() and not candidate.is_symlink():
             text = candidate.read_bytes().decode("utf-8-sig", errors="strict")
