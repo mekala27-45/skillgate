@@ -177,12 +177,26 @@ def _metrics(cases: list[PromptCase], predictions: list[str | None], names: list
             "f1": round(f1, 4),
             "support": true_positive + false_negative,
         }
+    per_family: dict[str, dict] = {}
+    for family in sorted({case.family for case in cases}):
+        subset = [
+            (case, pred)
+            for case, pred in zip(cases, predictions, strict=True)
+            if case.family == family
+        ]
+        hits = sum(1 for case, pred in subset if case.expected == pred)
+        per_family[family] = {
+            "cases": len(subset),
+            "correct": hits,
+            "accuracy": round(hits / len(subset), 4) if subset else 0.0,
+        }
     return {
         "cases": len(cases),
         "accuracy": round(correct / len(cases), 4) if cases else 0.0,
         "abstention_rate": round(abstained / len(cases), 4) if cases else 0.0,
         "false_trigger_rate": round(false_triggers / negatives, 4) if negatives else 0.0,
         "per_skill": per_skill,
+        "per_family": per_family,
     }
 
 

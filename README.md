@@ -5,7 +5,7 @@ A skill is a folder with a `SKILL.md` file, frontmatter that controls routing,
 and instructions that can ask for tools. That surface is small, readable, and
 easy to ship without review. skillgate makes the review mechanical.
 
-It answers five questions with deterministic checks and no model calls:
+It answers six questions with deterministic checks and no model calls:
 
 1. Does the skill ask for anything destructive, secret, persistent, or hidden?
 2. How wide is the declared tool permission surface?
@@ -14,6 +14,7 @@ It answers five questions with deterministic checks and no model calls:
 4. Can the pack actually run in order, or does a skill need an input, tool,
    or permission that nothing earlier in the pack provides?
 5. Is the package on disk byte for byte the package that was reviewed?
+6. Does the attached evaluation summary still belong to this exact package?
 
 Static scanning is triage, not proof of safety. A clean report means the
 tested rule classes found nothing. It does not verify runtime permissions,
@@ -25,8 +26,8 @@ remote content, or behavior inside a sandbox.
 python -m pip install -e .
 skillgate scan examples/skills
 skillgate eval examples/skills eval/prompts.jsonl
-skillgate manifest examples/skills
-skillgate verify examples/skills
+skillgate manifest examples/skills --eval-prompts eval/prompts.jsonl
+skillgate verify examples/skills --require-evaluation
 ```
 
 Without installing:
@@ -167,6 +168,44 @@ Symlinks are reported and never followed, since a link can point outside
 the reviewed package. Exit code 0 means the package matches, 1 means it
 differs, and 2 means the manifest or target could not be read.
 
+An evaluation summary can ride inside the same digest. Two routes attach
+one, and they cannot combine in a single run:
+
+```sh
+skillgate manifest path/to/pack --eval-prompts prompts.jsonl
+skillgate manifest path/to/pack --eval-report eval-report.json
+skillgate verify path/to/pack --require-evaluation
+```
+
+The first route runs the routing evaluation on the pack and binds the
+result. The second route reads a report file. A skillgate eval report
+contributes its TF-IDF cases, accuracy as the pass rate, and per family
+scores as the categories. A plain summary file with `cases`, `pass_rate`,
+and `per_category` scores works too, for evaluation harnesses outside this
+tool. Scores are validated, rounded to four decimals, and capped at 128
+categories before anything is bound.
+
+The summary joins the manifest payload, so the package digest covers the
+reported cases, pass rate, and per category scores along with the files.
+Raising a score in the manifest without recomputing the digest fails
+verification the same way an edited file entry does. The attachment also
+records `evaluated_package_sha256`, the digest of the package without the
+attachment, which is the package the evaluation ran against. Verify checks
+that record against both the manifest entries and the package on disk. A
+summary carried over from another package, or left behind after a skill
+file changed, reports as stale and fails, even when the manifest digest
+was recomputed to match the swapped summary. The `--require-evaluation`
+flag closes the other side: a manifest with no attachment fails instead of
+passing without evidence. JSON verify output carries the summary plus
+`evaluation_attached` and `evaluation_stale` flags.
+
+Measured on the bundled pack, the attached summary reads 18 cases, pass
+rate 0.9444, and five categories, with the negation family at 0.0 and the
+other four families at 1.0. Only the summary is bound. Prompts and error
+rows stay outside the manifest, so the attachment is a checked claim about
+a run, not a copy of the run. Keep the full report with the release record
+when the claim needs an audit trail.
+
 A manifest proves the package matches the manifest. It does not prove who
 wrote either one. Sign the package digest with a release key, or store the
 manifest somewhere the package cannot rewrite, before treating a match as
@@ -183,7 +222,9 @@ under matched tokenization:
 
 Both abstain below a threshold. The report gives accuracy with a seeded
 bootstrap interval, abstention rate, false trigger rate on negative prompts,
-per skill precision, recall, and F1, and every error with top scores.
+per skill precision, recall, and F1, per family case counts and accuracy,
+and every error with top scores. The per family scores are the categories
+that the manifest attachment binds.
 
 Measured on the bundled set of 18 labeled prompts across 3 example skills:
 
@@ -206,7 +247,9 @@ skillgate scan path/to/pack --repair-plan
 skillgate scan path/to/pack --format json > report.json
 skillgate eval path/to/pack prompts.jsonl --min-accuracy 0.80
 skillgate manifest path/to/pack --output release-manifest.json
+skillgate manifest path/to/pack --eval-report eval-report.json
 skillgate verify path/to/pack --manifest release-manifest.json
+skillgate verify path/to/pack --require-evaluation --format json
 ```
 
 JSON output carries `schema_version`, per skill content hashes, finding
@@ -247,3 +290,6 @@ ARCHITECTURE.md    module map and the manifest canonicalization contract
   without declaring it stays invisible to the frontier.
 - The manifest is unsigned. It detects drift from a reviewed package, not
   publisher identity, until the digest is signed or stored separately.
+- The evaluation attachment binds a summary, not the full report. A stale
+  or edited summary is detected, but a summary that was wrong when it was
+  attached stays wrong until the evaluation runs again.

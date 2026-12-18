@@ -18,8 +18,8 @@ that fires on the wrong task still costs trust.
 - Data: 18 labeled prompts in `eval/prompts.jsonl`, grouped by family:
   direct, paraphrase, hard, negative, and negation.
 - Metrics: accuracy, abstention rate, false trigger rate on negatives,
-  per skill precision, recall, and F1, plus a seeded bootstrap interval
-  with 1000 resamples.
+  per skill precision, recall, and F1, per family cases and accuracy, plus
+  a seeded bootstrap interval with 1000 resamples.
 
 ## Results
 
@@ -47,3 +47,17 @@ that share keywords with each skill.
 PYTHONPATH=src python -m skillgate eval examples/skills eval/prompts.jsonl
 PYTHONPATH=src python -m skillgate eval examples/skills eval/prompts.jsonl --format json
 ```
+
+The summary of a run can be bound into the package manifest, either by
+evaluating during the manifest command or by attaching a saved report:
+
+```sh
+PYTHONPATH=src python -m skillgate manifest examples/skills --eval-prompts eval/prompts.jsonl
+PYTHONPATH=src python -m skillgate verify examples/skills --require-evaluation
+```
+
+The attachment records the cases, the TF-IDF accuracy as the pass rate, and
+the per family scores, plus the digest of the package that was evaluated.
+Verification then fails on an edited summary and on a summary measured
+against a different package digest. The prompts and error rows stay in the
+report file, outside the manifest.
