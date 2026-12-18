@@ -5,7 +5,7 @@ A skill is a folder with a `SKILL.md` file, frontmatter that controls routing,
 and instructions that can ask for tools. That surface is small, readable, and
 easy to ship without review. skillgate makes the review mechanical.
 
-It answers six questions with deterministic checks and no model calls:
+It answers seven questions with deterministic checks and no model calls:
 
 1. Does the skill ask for anything destructive, secret, persistent, or hidden?
 2. How wide is the declared tool permission surface?
@@ -15,6 +15,8 @@ It answers six questions with deterministic checks and no model calls:
    or permission that nothing earlier in the pack provides?
 5. Is the package on disk byte for byte the package that was reviewed?
 6. Does the attached evaluation summary still belong to this exact package?
+7. Can every consumer in the pack share one pinned provider version per
+   capability, with no dependency cycle?
 
 Static scanning is triage, not proof of safety. A clean report means the
 tested rule classes found nothing. It does not verify runtime permissions,
@@ -28,6 +30,7 @@ skillgate scan examples/skills
 skillgate eval examples/skills eval/prompts.jsonl
 skillgate manifest examples/skills --eval-prompts eval/prompts.jsonl
 skillgate verify examples/skills --require-evaluation
+skillgate lock path/to/pack --output path/to/pack/skillgate-lock.json
 ```
 
 Without installing:
@@ -138,6 +141,83 @@ also shows it on a clean pack, where it reports that no repairs are
 needed. JSON output always carries the plan under `repair_plan`, with
 step order, action, severity, effort, consumers, providers, dependencies,
 and the unmet items each step resolves.
+
+## Dependency lockfile
+
+The frontier checks one pack order. The lockfile resolves the whole pack
+at once and pins the answer, the way a dependency lockfile pins one
+version per package. A provides entry can carry a version and a requires
+entry can carry a constraint:
+
+```yaml
+version: 1.4.0
+provides: [input:raw-table@1.4.0]
+requires-inputs: [source-file@>=2.0.0 <3.0.0]
+```
+
+A provides entry with no version inherits the skill version. A requires
+entry with no constraint accepts any version, including an unversioned
+provider. A versioned constraint never matches an unversioned provider,
+so a consumer that needs a floor cannot silently bind to a skill that
+declared no version at all. Constraints are space separated comparators
+that must all hold. Exact versions, `>=`, `<=`, `>`, `<`, `==`, `!=`,
+caret ranges, tilde ranges, and wildcards such as `1.x` are supported.
+Commas stay out of the grammar because frontmatter inline lists already
+split on commas. Prerelease versions order below the matching release,
+and build metadata does not affect precedence.
+
+One provider is pinned per capability for the whole pack: the highest
+provided version that satisfies every consumer constraint on that
+capability, with skill name and path breaking ties. When no single
+provider satisfies every consumer, the lock reports a version conflict
+with each consumer constraint and each available provider version,
+instead of letting two consumers bind to different versions of the same
+capability. A capability nobody provides is unresolved. A tool or
+permission requirement the skill already meets with its own allowed
+tools or declared provides needs no pin. Duplicate skill names,
+duplicate provides at different versions, and malformed versions or
+constraints are conflicts, reported in the payload rather than raised,
+so one bad entry does not hide the rest of the pack.
+
+Dependency cycles come from the pinned graph, consumer to provider.
+Each strongly connected component reports one concrete cycle path, and
+a skill that consumes an input only it provides reports a self cycle
+plus a self-provided-input unresolved entry. When the graph is acyclic
+the lock also carries an install order with providers before consumers,
+lexicographic among the skills ready at each step.
+
+```sh
+skillgate lock path/to/pack
+skillgate lock path/to/pack --output path/to/pack/skillgate-lock.json
+skillgate lock path/to/pack --check
+```
+
+With no output flag the lock JSON prints to standard output. With an
+output flag the file is written only when the pack resolves clean, so a
+blocked pack never leaves a lockfile that looks trusted. The check flag
+recomputes the lock and compares the existing file byte for byte,
+defaulting to `skillgate-lock.json` inside the target. Exit code 0
+means the pack resolved, and with check it also means the file matches.
+Exit code 1 means conflicts, unresolved entries, cycles, or a stale
+file. Exit code 2 means the target or lockfile could not be read.
+
+The lock JSON is deterministic. It carries no timestamps, every list is
+sorted, and keys render in sorted order, so the same pack produces the
+same bytes whatever order skills were discovered in. Each skill entry
+records name, path, version, content hash, provides, and requires.
+Resolutions record the pinned provider, version, and consumers. The
+`lock_digest` field is a canonical hash over the rest of the payload,
+so editing a pin without recomputing the digest is visible in review
+and fails the byte comparison under check.
+
+On the prerequisite fixture pack the lock pins two capabilities,
+`input:raw-table` and `tool:table-reader`, both from `a-extract`, and
+reports four unresolved entries: the source file, the approved summary,
+the deploy tool, and the network permission. The command exits 1 and
+writes nothing. That split is the point of the slice. The frontier
+explains order and readiness, the repair plan orders the fixes, and the
+lock states exactly which provider version every consumer binds to once
+the pack is whole.
 
 ## Package manifest
 
@@ -250,6 +330,8 @@ skillgate manifest path/to/pack --output release-manifest.json
 skillgate manifest path/to/pack --eval-report eval-report.json
 skillgate verify path/to/pack --manifest release-manifest.json
 skillgate verify path/to/pack --require-evaluation --format json
+skillgate lock path/to/pack --output path/to/pack/skillgate-lock.json
+skillgate lock path/to/pack --check --format json
 ```
 
 JSON output carries `schema_version`, per skill content hashes, finding
@@ -269,7 +351,7 @@ The runtime has zero third party dependencies. Python 3.11 or newer.
 ## Layout
 
 ```text
-src/skillgate/     parser, rules, prerequisites, repair plan, manifest, scoring, routing, reports, CLI
+src/skillgate/     parser, rules, prerequisites, repair plan, lockfile, manifest, scoring, routing, reports, CLI
 examples/skills/   three clean example skills used by the evaluation set
 eval/              labeled routing prompts with prompt families
 tests/             unit tests plus an unsafe fixture that must fail the gate
@@ -290,6 +372,9 @@ ARCHITECTURE.md    module map and the manifest canonicalization contract
   without declaring it stays invisible to the frontier.
 - The manifest is unsigned. It detects drift from a reviewed package, not
   publisher identity, until the digest is signed or stored separately.
+- The lockfile resolves declared provides and requires only. It does not
+  fetch packs, choose between pack versions from a registry, or prove a
+  provider behaves as its declared version claims.
 - The evaluation attachment binds a summary, not the full report. A stale
   or edited summary is detected, but a summary that was wrong when it was
   attached stays wrong until the evaluation runs again.
