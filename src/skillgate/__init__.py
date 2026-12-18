@@ -5,6 +5,7 @@ from .attestation_compare import (
     FileChange,
     compare_attestations,
 )
+from .lock_depth import LockDepthReport, lock_depth_report
 from .provenance import (
     Attestation,
     FileHash,
@@ -22,6 +23,7 @@ __all__ = [
     "AttestationComparison",
     "FileChange",
     "FileHash",
+    "LockDepthReport",
     "ProvenanceVerification",
     "RevocationEntry",
     "RevocationRegistry",
@@ -30,6 +32,7 @@ __all__ = [
     "__version__",
     "build_attestation",
     "compare_attestations",
+    "lock_depth_report",
     "canonical_content_hash",
     "verdict_report",
     "verify_attestation",
