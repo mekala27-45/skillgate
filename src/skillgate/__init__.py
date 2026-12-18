@@ -1,5 +1,10 @@
 """Deterministic safety and routing checks for agent skill packs."""
 
+from .attestation_compare import (
+    AttestationComparison,
+    FileChange,
+    compare_attestations,
+)
 from .provenance import (
     Attestation,
     FileHash,
@@ -13,6 +18,8 @@ from .revocation import RevocationEntry, RevocationRegistry, RevocationResult
 __version__ = "0.1.0"
 __all__ = [
     "Attestation",
+    "AttestationComparison",
+    "FileChange",
     "FileHash",
     "ProvenanceVerification",
     "RevocationEntry",
@@ -20,6 +27,7 @@ __all__ = [
     "RevocationResult",
     "__version__",
     "build_attestation",
+    "compare_attestations",
     "canonical_content_hash",
     "verify_attestation",
 ]

@@ -419,3 +419,13 @@ entries are rejected, and malformed hashes fail closed.
 
 Limits: the registry is only as fresh as the copy a runner checks.
 Distribution and signing of registry updates are follow up work.
+
+## Attestation comparison
+
+Verification answers whether a pack still matches its attestation.
+Comparison answers what changed between the approved attestation and
+its replacement: added, removed, and changed files with size movement,
+executable bit flips, version movement, and scan verdict movement.
+
+Limits: comparison trusts the file lists in both attestations. Verify
+each side against its pack before trusting the delta.
