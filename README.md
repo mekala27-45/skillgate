@@ -406,3 +406,16 @@ ARCHITECTURE.md    module map and the manifest canonicalization contract
 - The evaluation attachment binds a summary, not the full report. A stale
   or edited summary is detected, but a summary that was wrong when it was
   attached stays wrong until the evaluation runs again.
+
+## Revocation registry
+
+Attestation proves a pack is the content that was scanned. The
+revocation registry covers content that later turns out to be bad. An
+entry names a skill, optionally one version, optionally one content
+hash, and a reason. A name only entry revokes every version. A content
+hash entry revokes that exact pack under any version label. The
+registry serializes to JSON with a digest over its entries, duplicate
+entries are rejected, and malformed hashes fail closed.
+
+Limits: the registry is only as fresh as the copy a runner checks.
+Distribution and signing of registry updates are follow up work.
