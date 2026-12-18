@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+
 from skillgate.revocation import RevocationEntry, RevocationRegistry
 
 HASH_A = "a" * 64
