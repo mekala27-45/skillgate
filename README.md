@@ -5,7 +5,7 @@ A skill is a folder with a `SKILL.md` file, frontmatter that controls routing,
 and instructions that can ask for tools. That surface is small, readable, and
 easy to ship without review. skillgate makes the review mechanical.
 
-It answers four questions with deterministic checks and no model calls:
+It answers five questions with deterministic checks and no model calls:
 
 1. Does the skill ask for anything destructive, secret, persistent, or hidden?
 2. How wide is the declared tool permission surface?
@@ -13,6 +13,7 @@ It answers four questions with deterministic checks and no model calls:
    stay quiet on prompts that belong to no skill?
 4. Can the pack actually run in order, or does a skill need an input, tool,
    or permission that nothing earlier in the pack provides?
+5. Is the package on disk byte for byte the package that was reviewed?
 
 Static scanning is triage, not proof of safety. A clean report means the
 tested rule classes found nothing. It does not verify runtime permissions,
@@ -24,6 +25,8 @@ remote content, or behavior inside a sandbox.
 python -m pip install -e .
 skillgate scan examples/skills
 skillgate eval examples/skills eval/prompts.jsonl
+skillgate manifest examples/skills
+skillgate verify examples/skills
 ```
 
 Without installing:
@@ -135,6 +138,41 @@ needed. JSON output always carries the plan under `repair_plan`, with
 step order, action, severity, effort, consumers, providers, dependencies,
 and the unmet items each step resolves.
 
+## Package manifest
+
+Signed skill packages ship with an evaluation report and a software bill of
+materials so a consumer can check what was reviewed before trusting it.
+skillgate covers the integrity half of that pattern locally. The manifest
+command writes `skillgate-manifest.json` into the package:
+
+```sh
+skillgate manifest path/to/pack
+skillgate verify path/to/pack
+skillgate verify path/to/pack --format json
+```
+
+The manifest lists every regular file in the package with its raw byte
+SHA-256, size, and executable bit, plus the declared metadata of each
+`SKILL.md`: name, description, version, license, allowed tools, provides,
+and prerequisite declarations. The package digest is a canonical hash over
+that whole payload, with sorted keys and fixed separators, so it depends on
+content only and never on JSON formatting or file creation order. The
+manifest file itself is the only exclusion.
+
+Verify recomputes the package and names every difference: modified files,
+missing files, extra files, symlinked paths, and declared metadata drift.
+It also checks that the manifest entries still hash to the stored package
+digest, so editing an entry without recomputing the digest fails too.
+Symlinks are reported and never followed, since a link can point outside
+the reviewed package. Exit code 0 means the package matches, 1 means it
+differs, and 2 means the manifest or target could not be read.
+
+A manifest proves the package matches the manifest. It does not prove who
+wrote either one. Sign the package digest with a release key, or store the
+manifest somewhere the package cannot rewrite, before treating a match as
+publisher proof. Empty folders are not tracked, and file hashes cover raw
+bytes, so a line ending change is a change on purpose.
+
 ## Routing evaluation
 
 `skillgate eval` compares two routers over skill name plus description text
@@ -167,6 +205,8 @@ skillgate scan path/to/pack --min-readiness 80
 skillgate scan path/to/pack --repair-plan
 skillgate scan path/to/pack --format json > report.json
 skillgate eval path/to/pack prompts.jsonl --min-accuracy 0.80
+skillgate manifest path/to/pack --output release-manifest.json
+skillgate verify path/to/pack --manifest release-manifest.json
 ```
 
 JSON output carries `schema_version`, per skill content hashes, finding
@@ -186,11 +226,12 @@ The runtime has zero third party dependencies. Python 3.11 or newer.
 ## Layout
 
 ```text
-src/skillgate/     parser, rules, prerequisites, repair plan, scoring, routing, reports, CLI
+src/skillgate/     parser, rules, prerequisites, repair plan, manifest, scoring, routing, reports, CLI
 examples/skills/   three clean example skills used by the evaluation set
 eval/              labeled routing prompts with prompt families
 tests/             unit tests plus an unsafe fixture that must fail the gate
 docs/              rule catalog, threat model, evaluation method
+ARCHITECTURE.md    module map and the manifest canonicalization contract
 ```
 
 ## Limits
@@ -204,3 +245,5 @@ docs/              rule catalog, threat model, evaluation method
   maps and anchors are out of scope.
 - Prerequisite checks cover declared fields only. A skill that needs a tool
   without declaring it stays invisible to the frontier.
+- The manifest is unsigned. It detects drift from a reviewed package, not
+  publisher identity, until the digest is signed or stored separately.
