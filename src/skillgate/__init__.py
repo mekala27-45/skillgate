@@ -14,6 +14,7 @@ from .provenance import (
     verify_attestation,
 )
 from .revocation import RevocationEntry, RevocationRegistry, RevocationResult
+from .verdict_report import VerdictReport, verdict_report
 
 __version__ = "0.1.0"
 __all__ = [
@@ -25,9 +26,11 @@ __all__ = [
     "RevocationEntry",
     "RevocationRegistry",
     "RevocationResult",
+    "VerdictReport",
     "__version__",
     "build_attestation",
     "compare_attestations",
     "canonical_content_hash",
+    "verdict_report",
     "verify_attestation",
 ]

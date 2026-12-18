@@ -429,3 +429,13 @@ executable bit flips, version movement, and scan verdict movement.
 
 Limits: comparison trusts the file lists in both attestations. Verify
 each side against its pack before trusting the delta.
+
+## Scan verdict report
+
+One attestation binds one scan verdict. The verdict report folds a
+fleet of attestations into status counts, severity totals, pass rate,
+and the named packs failing, warning, or carrying a malformed verdict.
+Malformed verdicts are counted apart instead of guessed into a pass.
+
+Limits: the report reads verdicts as attested. A stale attestation
+reports a stale verdict with full confidence.
