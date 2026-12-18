@@ -439,3 +439,14 @@ Malformed verdicts are counted apart instead of guessed into a pass.
 
 Limits: the report reads verdicts as attested. A stale attestation
 reports a stale verdict with full confidence.
+
+## Lockfile dependency depth
+
+A lockfile pins providers and install order. Dependency depth shows
+how deep the chain runs, which skills are deepest, fan in per
+provider, unresolved requirements, and cycle members. Depth is where
+upgrade risk concentrates.
+
+Limits: depth resolves requires against provides as written. A
+provider that satisfies a requirement at runtime but never declares
+it reads as unresolved.
