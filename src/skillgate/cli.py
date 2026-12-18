@@ -5,6 +5,13 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .lockfile import (
+    build_lock_for_target,
+    default_lock_path,
+    render_lock_json,
+    render_lock_text,
+    write_lock_json,
+)
 from .manifest import (
     load_evaluation_report,
     render_manifest_text,
@@ -148,6 +155,24 @@ def _parser() -> argparse.ArgumentParser:
         help="Fail when the manifest carries no attached evaluation summary",
     )
     verify.add_argument("--format", choices=("text", "json"), default="text")
+
+    lock = sub.add_parser(
+        "lock", help="Resolve provides and requires into a dependency lockfile"
+    )
+    lock.add_argument("target", type=Path)
+    lock.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Write the lock JSON here; default prints it, or skillgate-lock.json "
+        "inside the target with --check",
+    )
+    lock.add_argument(
+        "--check",
+        action="store_true",
+        help="Compare the existing lockfile byte for byte instead of writing",
+    )
+    lock.add_argument("--format", choices=("text", "json"), default=None)
     return parser
 
 
@@ -201,6 +226,36 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 sys.stdout.write(render_verify_text(result))
             return EXIT_PASS if result.ok else EXIT_FINDINGS
+        if args.command == "lock":
+            payload = build_lock_for_target(args.target)
+            output_format = args.format or (
+                "text" if (args.output is not None or args.check) else "json"
+            )
+            if args.check:
+                destination = args.output or default_lock_path(args.target)
+                if destination.is_symlink() or not destination.is_file():
+                    raise ValueError(f"lockfile not found: {destination}")
+                matches = destination.read_text(encoding="utf-8") == render_lock_json(
+                    payload
+                )
+                if output_format == "json":
+                    sys.stdout.write(
+                        render_json({**payload, "matches_existing": matches})
+                    )
+                else:
+                    sys.stdout.write(render_lock_text(payload))
+                    state = "matches" if matches else "differs from"
+                    sys.stdout.write(f"existing lockfile {state} the pack\n")
+                return EXIT_PASS if (matches and payload["ok"]) else EXIT_FINDINGS
+            if args.output is not None and payload["ok"]:
+                write_lock_json(args.output, payload)
+            if output_format == "json":
+                sys.stdout.write(render_lock_json(payload))
+            else:
+                sys.stdout.write(render_lock_text(payload))
+                if args.output is not None and not payload["ok"]:
+                    sys.stdout.write("lockfile not written while the pack is blocked\n")
+            return EXIT_PASS if payload["ok"] else EXIT_FINDINGS
         reports = build_reports(args.target)
         cases = load_prompts(args.prompts)
         payload = evaluate(
