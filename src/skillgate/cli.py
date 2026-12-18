@@ -5,7 +5,13 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .manifest import render_manifest_text, render_verify_text, verify_manifest, write_manifest
+from .manifest import (
+    load_evaluation_report,
+    render_manifest_text,
+    render_verify_text,
+    verify_manifest,
+    write_manifest,
+)
 from .models import Severity, SkillReport
 from .parser import discover_skills, load_skill
 from .prerequisites import analyze_prerequisites
@@ -110,6 +116,20 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help="Manifest path, default skillgate-manifest.json inside the target",
     )
+    attach = manifest.add_mutually_exclusive_group()
+    attach.add_argument(
+        "--eval-report",
+        type=Path,
+        default=None,
+        help="Evaluation report JSON whose summary is bound into the package digest",
+    )
+    attach.add_argument(
+        "--eval-prompts",
+        type=Path,
+        default=None,
+        help="Labeled prompts JSONL to evaluate now and bind the summary into the digest",
+    )
+    manifest.add_argument("--tfidf-threshold", type=float, default=0.12)
     manifest.add_argument("--format", choices=("text", "json"), default="text")
 
     verify = sub.add_parser(
@@ -121,6 +141,11 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="Manifest path, default skillgate-manifest.json inside the target",
+    )
+    verify.add_argument(
+        "--require-evaluation",
+        action="store_true",
+        help="Fail when the manifest carries no attached evaluation summary",
     )
     verify.add_argument("--format", choices=("text", "json"), default="text")
     return parser
@@ -151,14 +176,26 @@ def main(argv: list[str] | None = None) -> int:
             )
             return EXIT_FINDINGS if failed else EXIT_PASS
         if args.command == "manifest":
-            destination, manifest = write_manifest(args.target, args.output)
+            evaluation = None
+            if args.eval_report is not None:
+                evaluation = load_evaluation_report(args.eval_report)
+            elif args.eval_prompts is not None:
+                reports = build_reports(args.target)
+                evaluation = evaluate(
+                    [report.skill for report in reports],
+                    load_prompts(args.eval_prompts),
+                    tfidf_threshold=args.tfidf_threshold,
+                )
+            destination, manifest = write_manifest(args.target, args.output, evaluation)
             if args.format == "json":
                 sys.stdout.write(render_json(manifest))
             else:
                 sys.stdout.write(render_manifest_text(destination, manifest))
             return EXIT_PASS
         if args.command == "verify":
-            result = verify_manifest(args.target, args.manifest)
+            result = verify_manifest(
+                args.target, args.manifest, require_evaluation=args.require_evaluation
+            )
             if args.format == "json":
                 sys.stdout.write(render_json(result.to_dict()))
             else:

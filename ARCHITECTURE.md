@@ -47,11 +47,21 @@ single digest standing for the whole package.
   payload: sorted keys at every level, fixed separators, UTF-8. Formatting
   and file creation order cannot change it. Any content, rename, metadata,
   or executable bit change does.
+- An evaluation summary can join the payload as an `evaluation` block:
+  kind, method, cases, pass rate, and per category scores, normalized and
+  shape checked before binding. The block also records
+  `evaluated_package_sha256`, the digest of the payload without the block.
+  That second digest is what ties the summary to one exact package. The
+  full report stays outside the manifest; only the summary is bound.
 
 Verification recomputes the package and diffs it against the manifest,
 naming modified, missing, and extra files, symlinks, and metadata drift.
 It also rehashes the manifest entries against the stored package digest,
-so a hand edited manifest fails even when the package is untouched.
+so a hand edited manifest fails even when the package is untouched. The
+same rehash covers an attached evaluation summary, so an edited score
+fails without a digest recompute, and the recorded evaluated digest must
+match both the manifest entries and the package on disk, so a summary
+measured on another package reads as stale even after a recompute.
 Manifest paths are validated as safe relative paths before use, and digest
 and size fields are shape checked, so a hostile manifest cannot steer the
 check outside the package.
