@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .manifest import render_manifest_text, render_verify_text, verify_manifest, write_manifest
 from .models import Severity, SkillReport
 from .parser import discover_skills, load_skill
 from .prerequisites import analyze_prerequisites
@@ -98,6 +99,30 @@ def _parser() -> argparse.ArgumentParser:
         default=0.0,
         help="Fail when TF-IDF accuracy is below this value",
     )
+
+    manifest = sub.add_parser(
+        "manifest", help="Write a package integrity manifest for a skill folder or pack"
+    )
+    manifest.add_argument("target", type=Path)
+    manifest.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Manifest path, default skillgate-manifest.json inside the target",
+    )
+    manifest.add_argument("--format", choices=("text", "json"), default="text")
+
+    verify = sub.add_parser(
+        "verify", help="Verify a skill folder or pack against its integrity manifest"
+    )
+    verify.add_argument("target", type=Path)
+    verify.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help="Manifest path, default skillgate-manifest.json inside the target",
+    )
+    verify.add_argument("--format", choices=("text", "json"), default="text")
     return parser
 
 
@@ -125,6 +150,20 @@ def main(argv: list[str] | None = None) -> int:
                 or any(report.execution_readiness < args.min_readiness for report in reports)
             )
             return EXIT_FINDINGS if failed else EXIT_PASS
+        if args.command == "manifest":
+            destination, manifest = write_manifest(args.target, args.output)
+            if args.format == "json":
+                sys.stdout.write(render_json(manifest))
+            else:
+                sys.stdout.write(render_manifest_text(destination, manifest))
+            return EXIT_PASS
+        if args.command == "verify":
+            result = verify_manifest(args.target, args.manifest)
+            if args.format == "json":
+                sys.stdout.write(render_json(result.to_dict()))
+            else:
+                sys.stdout.write(render_verify_text(result))
+            return EXIT_PASS if result.ok else EXIT_FINDINGS
         reports = build_reports(args.target)
         cases = load_prompts(args.prompts)
         payload = evaluate(
