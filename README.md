@@ -292,6 +292,34 @@ manifest somewhere the package cannot rewrite, before treating a match as
 publisher proof. Empty folders are not tracked, and file hashes cover raw
 bytes, so a line ending change is a change on purpose.
 
+## Provenance attestation
+
+The manifest covers a whole pack. An attestation binds one skill to the
+exact bytes that earned a scan verdict. `build_attestation` records the
+skill name, the declared version when one is present, a SHA-256 hash and
+size for every file, a canonical content hash over the sorted file set,
+and a closed scan verdict with status plus optional severity and
+permission fields. Name and version fall back to a top level `SKILL.md`
+declaration, and an explicit value that disagrees with the declaration
+is rejected.
+
+```python
+from pathlib import Path
+
+from skillgate import build_attestation, verify_attestation
+
+record = build_attestation(Path("path/to/skill"), {"status": "pass"})
+result = verify_attestation(record, Path("path/to/skill"))
+```
+
+Verification names changed, added, and missing files, checks the record
+digest and content hash, and flags declared name or version drift.
+Absolute paths, parent traversal, and backslash separators are rejected,
+and symlinks are refused rather than followed. The record is unsigned,
+so it proves a package still matches the record, not who wrote either
+one. Sign the attestation digest before treating a match as publisher
+proof.
+
 ## Routing evaluation
 
 `skillgate eval` compares two routers over skill name plus description text
