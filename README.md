@@ -479,3 +479,12 @@ severity concentrates.
 
 Limits: findings are read as recorded. A rule that never fires and
 a rule never enabled look the same here.
+
+## Rule coverage
+
+Severity mix shows findings that fired. Coverage shows rules that
+never did, which is either a clean fleet or a dead rule. Silent and
+unknown rules are named apart.
+
+Limits: silent means no findings in the supplied set. A newly
+enabled rule is silent for a good reason.

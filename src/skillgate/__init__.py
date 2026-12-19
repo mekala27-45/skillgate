@@ -17,6 +17,7 @@ from .provenance import (
     verify_attestation,
 )
 from .revocation import RevocationEntry, RevocationRegistry, RevocationResult
+from .rule_coverage import RuleCoverageReport, rule_coverage_report
 from .severity_mix import SeverityMixReport, severity_mix_report
 from .verdict_report import VerdictReport, verdict_report
 
@@ -31,6 +32,7 @@ __all__ = [
     "PinReport",
     "ProvenanceVerification",
     "RevocationEntry",
+    "RuleCoverageReport",
     "SeverityMixReport",
     "RevocationRegistry",
     "RevocationResult",
@@ -42,6 +44,7 @@ __all__ = [
     "lock_depth_report",
     "pin_report",
     "canonical_content_hash",
+    "rule_coverage_report",
     "severity_mix_report",
     "verdict_report",
     "verify_attestation",
