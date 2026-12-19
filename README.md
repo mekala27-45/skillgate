@@ -450,3 +450,12 @@ upgrade risk concentrates.
 Limits: depth resolves requires against provides as written. A
 provider that satisfies a requirement at runtime but never declares
 it reads as unresolved.
+
+## Version pins
+
+A pin without a version pins whatever the provider declares next,
+which is a lock in name only. The pin report names unversioned
+skills, unversioned pins, and pins sourced from unversioned skills.
+
+Limits: versions are read as written. The report does not judge
+whether a pinned version is current.
