@@ -459,3 +459,13 @@ skills, unversioned pins, and pins sourced from unversioned skills.
 
 Limits: versions are read as written. The report does not judge
 whether a pinned version is current.
+
+## Attestation age
+
+Content that has not changed still ages against new scanner rules,
+so an old pass is weaker evidence than a fresh one. Attestation age
+names packs past a freshness window and ranks rescan order. Age
+never overrides a verdict.
+
+Limits: age reads the issued timestamp as recorded. A reissued
+attestation without a rescan resets the clock without new evidence.
