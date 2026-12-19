@@ -1,5 +1,6 @@
 """Deterministic safety and routing checks for agent skill packs."""
 
+from .attestation_age import AttestationAgeReport, attestation_age_report
 from .attestation_compare import (
     AttestationComparison,
     FileChange,
@@ -21,6 +22,7 @@ from .verdict_report import VerdictReport, verdict_report
 __version__ = "0.1.0"
 __all__ = [
     "Attestation",
+    "AttestationAgeReport",
     "AttestationComparison",
     "FileChange",
     "FileHash",
@@ -34,6 +36,7 @@ __all__ = [
     "__version__",
     "build_attestation",
     "compare_attestations",
+    "attestation_age_report",
     "lock_depth_report",
     "pin_report",
     "canonical_content_hash",
