@@ -17,6 +17,7 @@ from .provenance import (
     verify_attestation,
 )
 from .revocation import RevocationEntry, RevocationRegistry, RevocationResult
+from .severity_mix import SeverityMixReport, severity_mix_report
 from .verdict_report import VerdictReport, verdict_report
 
 __version__ = "0.1.0"
@@ -30,6 +31,7 @@ __all__ = [
     "PinReport",
     "ProvenanceVerification",
     "RevocationEntry",
+    "SeverityMixReport",
     "RevocationRegistry",
     "RevocationResult",
     "VerdictReport",
@@ -40,6 +42,7 @@ __all__ = [
     "lock_depth_report",
     "pin_report",
     "canonical_content_hash",
+    "severity_mix_report",
     "verdict_report",
     "verify_attestation",
 ]

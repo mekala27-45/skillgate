@@ -469,3 +469,13 @@ never overrides a verdict.
 
 Limits: age reads the issued timestamp as recorded. A reissued
 attestation without a rescan resets the clock without new evidence.
+
+## Severity mix
+
+A pack can pass with warnings until warnings become the normal
+state. Severity mix folds findings into counts per severity and
+rule, critical packs, and blocking share, so triage starts where
+severity concentrates.
+
+Limits: findings are read as recorded. A rule that never fires and
+a rule never enabled look the same here.
