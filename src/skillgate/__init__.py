@@ -6,6 +6,7 @@ from .attestation_compare import (
     FileChange,
     compare_attestations,
 )
+from .digest_report import DigestReport, digest_report
 from .lock_depth import LockDepthReport, lock_depth_report
 from .pack_size import PackSize, PackSizeReport, pack_size_report
 from .pin_report import PinReport, pin_report
@@ -28,6 +29,7 @@ __all__ = [
     "AttestationAgeReport",
     "AttestationComparison",
     "FileChange",
+    "DigestReport",
     "FileHash",
     "LockDepthReport",
     "PackSize",
@@ -43,6 +45,7 @@ __all__ = [
     "__version__",
     "build_attestation",
     "compare_attestations",
+    "digest_report",
     "attestation_age_report",
     "lock_depth_report",
     "pack_size_report",
