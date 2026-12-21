@@ -488,3 +488,12 @@ unknown rules are named apart.
 
 Limits: silent means no findings in the supplied set. A newly
 enabled rule is silent for a good reason.
+
+## Pack size
+
+Pack size is review surface. Pack size report folds file
+inventories into file counts, byte totals, largest files, and packs
+past a review budget.
+
+Limits: generated files count the same as handwritten ones until
+someone labels them.
