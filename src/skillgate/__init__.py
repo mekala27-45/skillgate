@@ -7,6 +7,7 @@ from .attestation_compare import (
     compare_attestations,
 )
 from .lock_depth import LockDepthReport, lock_depth_report
+from .pack_size import PackSize, PackSizeReport, pack_size_report
 from .pin_report import PinReport, pin_report
 from .provenance import (
     Attestation,
@@ -29,6 +30,8 @@ __all__ = [
     "FileChange",
     "FileHash",
     "LockDepthReport",
+    "PackSize",
+    "PackSizeReport",
     "PinReport",
     "ProvenanceVerification",
     "RevocationEntry",
@@ -42,6 +45,7 @@ __all__ = [
     "compare_attestations",
     "attestation_age_report",
     "lock_depth_report",
+    "pack_size_report",
     "pin_report",
     "canonical_content_hash",
     "rule_coverage_report",
