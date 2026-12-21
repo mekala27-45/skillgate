@@ -497,3 +497,12 @@ past a review budget.
 
 Limits: generated files count the same as handwritten ones until
 someone labels them.
+
+## Digest coverage
+
+A pack with no digest cannot be bound to a verdict, and a digest
+shared by two packs means one verdict covers both. Digest report
+names missing digests and collisions.
+
+Limits: digests compare as supplied. The report does not recompute
+hashes.
