@@ -20,9 +20,9 @@ from .provenance import (
 )
 from .revocation import RevocationEntry, RevocationRegistry, RevocationResult
 from .rule_coverage import RuleCoverageReport, rule_coverage_report
+from .scan_freshness import ScanFreshnessReport, scan_freshness_report
 from .severity_mix import SeverityMixReport, severity_mix_report
 from .verdict_report import VerdictReport, verdict_report
-from .scan_freshness import ScanFreshnessReport, scan_freshness_report
 
 __version__ = "0.1.0"
 __all__ = [
