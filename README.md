@@ -506,3 +506,12 @@ names missing digests and collisions.
 
 Limits: digests compare as supplied. The report does not recompute
 hashes.
+
+## Scan freshness
+
+Attestation age dates the verdict. Scan freshness dates the last
+look, including blocked scans, and names packs never scanned in the
+supplied set.
+
+Limits: never scanned means absent from supplied records. A gappy
+scan log reads as unscanned packs.
